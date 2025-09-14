@@ -5,12 +5,13 @@ const app = express();
 app.use(express.json())
 app.use(cors())
 
+
 // ------------- Auth router -----------
 const authRouter = require('./router/authRouter');
 app.use('/api/auth', authRouter)
 
 app.get('/', (req, res) => {
-    res.status(200).json({ msg: 'Backendga hush kelibsiz hush kelinsiz' })
+    res.status(200).json({ msg: 'Lms Backendga hush kelibsiz hush kelinsiz' })
 })
 
 

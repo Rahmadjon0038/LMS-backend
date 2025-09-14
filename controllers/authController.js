@@ -1,105 +1,77 @@
 const User = require('../models/authModels');
+const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-require('dotenv').config();
 
-// 🔑 Token yasash
-const generateToken = (user) => {
-  return jwt.sign(
-    { id: user.id, email: user.email, role: user.role },
-    process.env.JWT_SECRET,
-    { expiresIn: '1d' }
-  );
+// Register
+const register = async (req, res) => {
+  try {
+    const { firstname, lastname, email, password, role } = req.body;
+
+    const existingUser = await User.findByEmail(email);
+    if (existingUser) return res.status(400).json({ message: "Email allaqachon ishlatilgan ❌" });
+
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const newUser = await User.create(firstname, lastname, email, hashedPassword, role);
+
+    res.status(201).json({ message: "Ro‘yxatdan muvaffaqiyatli o‘tildi ✅", user: newUser });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Serverda xatolik yuz berdi ❌" });
+  }
 };
 
-// 📌 Register
-exports.register = (req, res) => {
-  const { name, email, password, role } = req.body;
+// Login
+const login = async (req, res) => {
+  try {
+    const { email, password } = req.body;
+    const user = await User.findByEmail(email);
+    if (!user) return res.status(400).json({ message: "Email yoki parol noto‘g‘ri ❌" });
 
-  if (!name || !email || !password) {
-    return res.status(400).json({ error: "Name, email va password majburiy " });
-  }
+    const isMatch = await bcrypt.compare(password, user.password);
+    if (!isMatch) return res.status(400).json({ message: "Email yoki parol noto‘g‘ri ❌" });
 
-  const userRole = role || "user";
+    const token = jwt.sign(
+      { id: user.id, role: user.role },
+      process.env.JWT_SECRET || 'secretkey',
+      { expiresIn: '1d' }
+    );
 
-  User.create(name, email, password, userRole, (err, user) => {
-    if (err) {
-      // SQLITE constraint errorini tekshirish
-      if (err.code === "SQLITE_CONSTRAINT") {
-        return res.status(400).json({ error: "Bu email avvaldan mavjud " });
-      }
-      return res.status(500).json({ error: err.message });
-    }
-
-    res.status(201).json({
-      message: "User ro'yxatdan o'tdi ",
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        avatar: user.avatar,
-        role: user.role
-      }
-    });
-  });
-};
-
-// 📌 Login
-exports.login = (req, res) => {
-  const { email, password } = req.body;
-
-  //  validation
-  if (!email || !password) {
-    return res.status(400).json({ error: "Email va password majburiy " });
-  }
-
-  User.findByEmail(email, (err, user) => {
-    if (err) return res.status(500).json({ error: err.message });
-    if (!user) return res.status(404).json({ error: "User topilmadi " });
-
-    // parolni tekshirish
-    if (user.password !== password) {
-      return res.status(401).json({ error: "Parol noto‘g‘ri " });
-    }
-
-    // token yaratamiz
-    const token = generateToken(user);
-
-    res.json({
-      message: "Login muvaffaqiyatli ",
+    res.status(200).json({
+      message: "Tizimga muvaffaqiyatli kirdingiz ✅",
       token,
-      role: user.role
+      role: user.role // shu yerda role qaytadi
     });
-  });
-};
-
-// 📌 User me (faqat token orqali)
-exports.getMe = (req, res) => {
-  const userId = req.user.id;
-
-  User.getById(userId, (err, user) => {
-    if (err) return res.status(500).json({ error: err.message });
-    if (!user) return res.status(404).json({ error: "User topilmadi" });
-
-    res.json({
-      message: "User ma’lumotlari ",
-      user
-    });
-  });
-};
-
-
-// 📌 Barcha userlarni olish (faqat admin uchun)
-exports.getAllUsers = (req, res) => {
-  // faqat admin ruxsatini tekshiramiz
-  if (req.user.role !== "admin") {
-    return res.status(403).json({ error: "Faqat admin kirishi mumkin ❌" });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Serverda xatolik yuz berdi ❌" });
   }
-
-  User.getAll((err, users) => {
-    if (err) return res.status(500).json({ error: err.message });
-    res.json({
-      message: "Barcha foydalanuvchilar ✅",
-      users
-    });
-  });
 };
+
+// getMe
+const getMe = async (req, res) => {
+  try {
+    const user = await User.getById(req.user.id);
+    if (!user) return res.status(404).json({ message: "User topilmadi ❌" });
+
+    res.status(200).json({ user });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Serverda xatolik yuz berdi ❌" });
+  }
+};
+
+const getAllUsers = async (req, res) => {
+  try {
+    // role check: admin yoki teacher
+    if (req.user.role !== 'admin' && req.user.role !== 'teacher') 
+      return res.status(403).json({ message: "Sizda ruxsat yo‘q ❌" });
+
+    const users = await User.getAll(); // modeldagi getAll funksiyasi
+    res.status(200).json({ users });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Serverda xatolik yuz berdi ❌" });
+  }
+};
+
+module.exports = { register, login, getMe, getAllUsers };

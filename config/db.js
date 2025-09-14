@@ -1,7 +1,19 @@
-const sqlite = require('sqlite3');
+const mysql = require('mysql2');
 
-const db = new sqlite.Database('./database.db', sqlite.OPEN_READWRITE, (err) => {
-    if (err) return console.log('Bazaga ulanishdaha xatolik')
-    console.log('Bazaga ulanish mofaqqiyatli')
-})
-module.exports = db
+const pool = mysql.createPool({
+    host: 'localhost',       
+    user: 'rahmadjon',            
+    password: 'parolingiz',    
+    database: 'lms',
+    waitForConnections: true,
+    connectionLimit: 10,
+    queueLimit: 0
+});
+
+const db = pool.promise();
+
+db.getConnection()
+  .then(() => console.log('MariaDB bazasiga ulanish muvaffaqiyatli'))
+  .catch((err) => console.log('Bazaga ulanishda xatolik', err));
+
+module.exports = db;
